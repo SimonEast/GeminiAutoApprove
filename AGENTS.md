@@ -19,9 +19,19 @@ It's OK to disagree. If you think I'm taking a suboptimal path that I might regr
 Additional agent skills are located in the parent folder at `../.agents/skills` - refer to these when relevant.
 
 ## Repo structure
+- `README.md` — Install, usage, configuration, fast reload, and troubleshooting guide
+- `extension/` — Unpacked Chrome MV3 extension (no build step)
+  - `manifest.json` — MV3 manifest, permissions, match patterns, and `reload-extension` shortcut (`Alt+Shift+R`)
+  - `config.js` — Human-editable configuration (`clickDelayMs`, `scanIntervalMs`, `approveLabels`, `dangerPatterns`, `promptContainerSelectors`, `debug`)
+  - `background.js` — Service worker wiring storage state, toolbar icon/badge, context menus, shortcut command, and notifications
+  - `content.js` — Content script entry point injected on `https://gemini.google.com/app*`
+  - `icons/` — Toolbar icons for ON and OFF states (`16`, `32`, `48`, `128` px)
+  - `lib/` — Core testable modules (`background-logic.js`, `content-runtime.js`, `controller.js`, `matcher.js`, `state.js`) and unit tests (`lib/tests/`)
+  - `tests/` — Integration tests (`content-lifecycle.test.js`, `manifest.test.js`)
 - `.agents/overseer/` — Overseer north-star goals, rolling state, and friction backlog
 - `.agents/tracks/` — Local issue tracker and Wayfinder 2 tracks (`mvp-extension/`, `general/`)
-- `package.json` — Node scripts (`list-issues`, future test scripts)
+- `package.json` — Node scripts (`test`, `test:interactive`, `test:watch`, `list-issues`)
+- `vitest.config.js` — Vitest test runner configuration
 
 ## Git & Push Policy
 - **Direct push to `main`**: Permitted for repo setup, docs, Overseer state, and verified `Review: auto` / `Review: batch` tickets.
