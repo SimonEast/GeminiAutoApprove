@@ -1,6 +1,6 @@
 # 08 - Content Script Integration, Seamless Reload & Debug DOM Helper
 
-Status: ready
+Status: ready-for-review
 Type: feature
 Review: batch
 Blocked by: 06, 07
@@ -74,7 +74,38 @@ Blocked by: 06, 07
 - Blocked prompts display an on-page warning indicator and trigger a Chrome notification without clicking Approve.
 
 ## Completion checklist (do not skip)
-- [ ] TDD failing tests first at agreed seam (`testing.md`)
-- [ ] Update `## Changes made`, `## Steps to verify`, `## Code improvement opportunities`
-- [ ] Run `/verify-simon` via `invoke_subagent` and record `Subagent ID` + `PASS`
-- [ ] Set status per `Review:` tier (`auto` → `resolved`, `batch`/`gate` → `ready-for-review`) & commit
+- [x] TDD failing tests first at agreed seam (`testing.md`)
+- [x] Update `## Changes made`, `## Steps to verify`, `## Code improvement opportunities`
+- [x] Run `/verify-simon` via `invoke_subagent` and record `Subagent ID` + `PASS`
+- [x] Set status per `Review:` tier (`auto` → `resolved`, `batch`/`gate` → `ready-for-review`) & commit
+
+## Changes made [2026-12-31]
+- **Model**: unknown
+- **Why**: Complete the MV3 content script runtime, seamless reload/re-injection across open Gemini app tabs, right-click debug DOM menu, keyboard shortcut, and blocked-prompt notifications without requiring a build step.
+- **Special things to note**:
+  - Kept `extension/content.js` as a classic MV3 script that dynamically imports `config.js`, `lib/matcher.js`, `lib/controller.js`, and the new testable `lib/content-runtime.js` (covered by `manifest.json`'s existing `lib/*.js` `web_accessible_resources` glob).
+  - Pure event-driven `MutationObserver` on `document.documentElement` plus dynamic attachment to discovered open `shadowRoot`s (tracked via `WeakSet` + `Set` so each shadow root is observed once and disconnected on cleanup). `setInterval` is only started when `CONFIG.scanIntervalMs > 0` (default `0`).
+  - Both `content.js` and `lib/content-runtime.js` guard against `Extension context invalidated` by self-cleaning up instead of throwing uncaught errors; `content.js` also uses an injection token to drop stale concurrent dynamic imports.
+- **Change outline**:
+  - `extension/lib/background-logic.js` — pure/injectable helpers: `MENU_IDS`, `GEMINI_APP_URL_PATTERN`, `RELOAD_COMMAND_ID`, `isGeminiAppUrl`, `truncateExcerpt`, `registerContextMenus`, `handleContextMenuClick`, `handleCommand`, `reinjectContentScripts`, `notifyBlockedPrompt`.
+  - `extension/background.js` — wired `background-logic.js` into `onInstalled`, `onStartup`, `contextMenus.onClicked`, `commands.onCommand`, and `runtime.onMessage` (`PROMPT_BLOCKED`).
+  - `extension/lib/content-runtime.js` — testable content script lifecycle (`startContentRuntime`, `isContextInvalidatedError`) with idempotent `window.__geminiAutoApproveCleanup`, dynamic open shadow-DOM observation, inline green/red visual feedback (safe `textContent` banners), `DUMP_DEBUG_DOM` handler, and graceful context-invalidation teardown.
+  - `extension/content.js` — classic MV3 shell calling prior cleanup synchronously, then dynamically importing ES modules.
+  - `extension/lib/tests/background-logic.test.js` & `extension/tests/content-lifecycle.test.js` — Vitest TDD suites covering context menu ordering, partial tab injection failure resilience, reload triggers, notification truncation/defaults, re-injection teardown, zero-polling mode, shadow-DOM observation, blocked-prompt UX/messaging, context invalidation self-cleanup, and `DUMP_DEBUG_DOM`.
+
+## Steps to verify
+1. Load `extension/` unpacked in Chrome (`chrome://extensions`, Developer mode → Load unpacked).
+2. Open one or more `https://gemini.google.com/app` tabs and toggle the toolbar icon ON.
+3. Right-click the toolbar icon and confirm both `"Reload extension"` and `"Debug: Dump Gemini prompt DOM"` appear.
+4. Click `"Debug: Dump Gemini prompt DOM"` on a Gemini tab → verify DevTools console logs `[GeminiAutoApprove] Debug DOM Snapshot:`; click it on a non-Gemini tab → verify no error is thrown and an info notice is logged in the service worker console.
+5. Press `Alt+Shift+R` (or click `"Reload extension"`) while Gemini tabs stay open → confirm tabs are not refreshed, no duplicate menu ID errors appear, no `Extension context invalidated` uncaught errors appear, and prompts are still clicked only once.
+6. Trigger a safe prompt (green outline before click) and a dangerous prompt matching `CONFIG.dangerPatterns` (red outline + inline `"Auto-approve blocked: ..."` banner + Chrome notification, Approve button NOT clicked).
+
+## Verification brake
+- Pass 1 (`c_d30a6f2bc2ada4cc`, Model: `unknown`): PASS (6 test files / 108 tests passed, 0 failed, 0 skipped; all audit axes satisfied)
+
+## Code improvement opportunities
+- `extension/lib/content-runtime.js` duplicates `STORAGE_KEY = 'autoApproveEnabled'` because importing `lib/state.js` would add another runtime dependency; consider a tiny shared constants file if more storage keys are added later.
+- In `extension/lib/background-logic.js`, `reinjectContentScripts` runs tabs sequentially; if a user has many open Gemini tabs, `Promise.allSettled` could reduce reload latency while keeping failure isolation.
+- Consider adding a dedicated test asserting `startContentRuntime` clears a polling interval when `scanIntervalMs > 0`, disconnects shadow-root observers, and restores container outlines / removes banners on `cleanup()`.
+- Cap `matchedPattern` length in `notifyBlockedPrompt` (`extension/lib/background-logic.js`) in addition to `promptExcerpt` (flagged by Pass 1 verifier).
