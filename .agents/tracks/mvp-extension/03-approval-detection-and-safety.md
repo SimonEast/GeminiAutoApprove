@@ -1,15 +1,14 @@
 # 03 - Approval Detection and Safety Guardrails
 
-Status: open
+Status: resolved
 Type: grilling
 
 ## Question
 How aggressively should the extension match and click "Approve" buttons on `gemini.google.com/app*`, and what safety guardrails or click feedback (delay, denylist, toast/badge count) should it include?
 
-## Context
-- Gemini's web UI uses Angular components and may render confirmation prompt cards/dialogs dynamically via `MutationObserver` (potentially inside custom elements or shadow roots).
-- Key decisions:
-  1. Match criteria: Exact button label `"Approve"` (case-insensitive, trimmed, visible & enabled) inside a confirmation/prompt card vs. also matching variants (e.g., `"Allow"`, `"Confirm"`).
-  2. Timing: Click immediately on detection vs. brief delay (e.g., 500–1000ms) so Simon can see what's being approved and cancel if needed.
-  3. Guardrails: Click all matching Approve buttons when enabled, or skip/highlight prompts containing configurable danger keywords (e.g., `rm -rf`, `force push`, `delete`).
-  4. Feedback: Console log + toolbar badge click counter vs. subtle on-page toast notification.
+## Answer
+- **Detection**: Observe `gemini.google.com/app*` via `MutationObserver` (plus periodic lightweight sweep and open shadow-DOM traversal) for visible, enabled confirmation/prompt containers containing an `"Approve"` button (case-insensitive trimmed text match). Track already-processed button/prompt instances via a `WeakSet` to prevent double-clicking.
+- **Configurable danger-word denylist**: Read danger keywords/patterns and click delay from a simple repo-local config file (`extension/config.js`) so Simon can edit locally and hit Reload to apply immediately.
+  - Default danger keywords include high-risk patterns such as `rm -rf`, `force push`, `--force`, `delete`, `drop table`, `format`, `sudo rm`, `wipe`, `reset --hard`.
+  - When a prompt box's text matches any denylist entry: **do not click**; visually highlight the prompt box with a warning border/label showing the matched keyword and trigger a Chrome notification (`chrome.notifications`) so Simon is alerted even from another tab.
+- **Safe click behavior**: When enabled and no denylist pattern matches, wait a short configurable delay (default `500ms` in `extension/config.js`, settable to `0`) with a subtle highlight before clicking `"Approve"`, and log the action to the console with timestamp + prompt snippet.

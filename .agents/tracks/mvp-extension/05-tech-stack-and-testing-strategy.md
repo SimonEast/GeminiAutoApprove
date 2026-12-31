@@ -1,13 +1,13 @@
 # 05 - Tech Stack and Testing Strategy
 
-Status: open
+Status: resolved
 Type: grilling
-Blocked by: 02, 03, 04
+Blocked by: 02, 3, 4
 
 ## Question
 What codebase stack (zero-build vanilla JS vs. TypeScript/bundler) and testing/diagnostics strategy should we use?
 
-## Context
-- **Zero-build vanilla ES/JS** (with JSDoc types if desired): Chrome loads the repo folder (or `extension/`) directly as an unpacked extension with zero build step — edit/pull and hit Reload in Chrome immediately.
-- **Vitest + jsdom/happy-dom** in Node for unit-testing pure matching/detection/debounce/state logic without needing a browser.
-- **Troubleshooting helper**: Optional right-click context menu or console helper to dump the DOM of any currently visible confirmation box so Simon can easily share real Gemini markup if selectors ever need tuning.
+## Answer
+- **Stack**: Zero-build vanilla JavaScript (with JSDoc type annotations) inside `extension/`, so Chrome loads `extension/` directly as an unpacked Manifest V3 extension with zero compilation step — edit a file or `git pull`, then trigger Reload in Chrome immediately.
+- **Modular separation for testing**: Keep pure logic (prompt/button matching, shadow-DOM traversal, danger-word denylist evaluation, click debounce/state machine) in clean ES modules or testable pure modules (`extension/lib/`) imported by both the extension and Vitest tests (`vitest` + `jsdom` or `happy-dom` in Node).
+- **Live troubleshooting helper**: Include a second right-click toolbar context menu item (**"Debug: Dump Gemini prompt DOM"**) that logs a compact summary of visible buttons/dialogs/confirmation cards on the active Gemini tab to DevTools console (and copies/formats it cleanly) so selector tweaks take seconds if Gemini changes its DOM.
