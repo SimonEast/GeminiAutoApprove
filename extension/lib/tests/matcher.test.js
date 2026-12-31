@@ -1,0 +1,353 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, test } from 'vitest';
+import { CONFIG } from '../../config.js';
+import {
+	checkDangerPatterns,
+	collectDebugDomSnapshot,
+	findApprovablePrompts,
+	findPromptContainer,
+	isElementVisibleAndEnabled,
+	matchesApproveLabel,
+	queryAllDeep,
+} from '../matcher.js';
+
+/**
+ * Helper to create a clean confirmation dialog element containing prompt text
+ * and optional buttons.
+ */
+function createPromptDialog({
+	promptText = 'Allow reading package.json?',
+	buttons = ['Cancel', 'Approve'],
+	containerTag = 'div',
+	containerAttrs = { role: 'dialog' },
+} = {}) {
+	const container = document.createElement(containerTag);
+	for (const [key, value] of Object.entries(containerAttrs)) {
+		container.setAttribute(key, value);
+	}
+
+	const textEl = document.createElement('p');
+	textEl.textContent = promptText;
+	container.appendChild(textEl);
+
+	const createdButtons = buttons.map((label) => {
+		const button = document.createElement('button');
+		button.textContent = label;
+		container.appendChild(button);
+		return button;
+	});
+
+	return { container, buttons: createdButtons };
+}
+
+afterEach(() => {
+	document.body.innerHTML = '';
+});
+
+describe('queryAllDeep()', () => {
+	test('finds matching elements in light DOM and nested open shadow roots', () => {
+		const outerButton = document.createElement('button');
+		outerButton.textContent = 'Outer';
+		document.body.appendChild(outerButton);
+
+		const hostOne = document.createElement('div');
+		const shadowOne = hostOne.attachShadow({ mode: 'open' });
+		const midButton = document.createElement('button');
+		midButton.textContent = 'Middle';
+		shadowOne.appendChild(midButton);
+
+		const hostTwo = document.createElement('div');
+		const shadowTwo = hostTwo.attachShadow({ mode: 'open' });
+		const innerButton = document.createElement('button');
+		innerButton.textContent = 'Inner';
+		shadowTwo.appendChild(innerButton);
+
+		shadowOne.appendChild(hostTwo);
+		document.body.appendChild(hostOne);
+
+		const found = queryAllDeep(document, 'button');
+		expect(found).toEqual([outerButton, midButton, innerButton]);
+	});
+
+	test('returns empty array when root is null or undefined', () => {
+		expect(queryAllDeep(null, 'button')).toEqual([]);
+		expect(queryAllDeep(undefined, 'button')).toEqual([]);
+	});
+
+	test('traverses shadowRoot when root itself is a shadow host', () => {
+		const host = document.createElement('div');
+		const shadow = host.attachShadow({ mode: 'open' });
+		const button = document.createElement('button');
+		button.textContent = 'Inside Host';
+		shadow.appendChild(button);
+
+		expect(queryAllDeep(host, 'button')).toEqual([button]);
+	});
+});
+
+describe('isElementVisibleAndEnabled()', () => {
+	test.each([
+		// Description, setup callback, expected result
+		['normal visible enabled button', () => document.createElement('button'), true],
+		['disabled property', () => {
+			const el = document.createElement('button');
+			el.disabled = true;
+			return el;
+		}, false],
+		['disabled attribute', () => {
+			const el = document.createElement('button');
+			el.setAttribute('disabled', '');
+			return el;
+		}, false],
+		['aria-disabled="true"', () => {
+			const el = document.createElement('button');
+			el.setAttribute('aria-disabled', 'true');
+			return el;
+		}, false],
+		['aria-disabled="false"', () => {
+			const el = document.createElement('button');
+			el.setAttribute('aria-disabled', 'false');
+			return el;
+		}, true],
+		['hidden attribute', () => {
+			const el = document.createElement('button');
+			el.hidden = true;
+			return el;
+		}, false],
+		['style display: none', () => {
+			const el = document.createElement('button');
+			el.style.display = 'none';
+			return el;
+		}, false],
+		['style visibility: hidden', () => {
+			const el = document.createElement('button');
+			el.style.visibility = 'hidden';
+			return el;
+		}, false],
+		['style opacity: 0', () => {
+			const el = document.createElement('button');
+			el.style.opacity = '0';
+			return el;
+		}, false],
+		['style opacity: 0.5', () => {
+			const el = document.createElement('button');
+			el.style.opacity = '0.5';
+			return el;
+		}, true],
+		['ancestor with display: none', () => {
+			const parent = document.createElement('div');
+			parent.style.display = 'none';
+			const el = document.createElement('button');
+			parent.appendChild(el);
+			return el;
+		}, false],
+		['null element', () => null, false],
+	])('%s -> %s', (_label, createEl, expected) => {
+		const el = createEl();
+		if (el instanceof Element) {
+			document.body.appendChild(el.parentElement || el);
+		}
+		expect(isElementVisibleAndEnabled(el)).toBe(expected);
+	});
+});
+
+describe('matchesApproveLabel()', () => {
+	test.each([
+		// Text content, aria-label, approveLabels, expected
+		['Approve', null, ['Approve'], true],
+		['  approve  ', null, ['Approve'], true],
+		['\n  Approve\t ', null, ['Approve'], true],
+		['APPROVE', null, ['Approve'], true],
+		['Run   Command', null, ['run command'], true],
+		['', 'Approve', ['Approve'], true],
+		['   ', '  approve action ', ['Approve Action'], true],
+		['Cancel', 'Approve', ['Approve'], false],
+		['Approve all', null, ['Approve'], false],
+		['Approve', null, [], false],
+		['', null, ['Approve'], false],
+	])('text=%j aria-label=%j labels=%j -> %s', (text, ariaLabel, labels, expected) => {
+		const button = document.createElement('button');
+		button.textContent = text;
+		if (ariaLabel !== null) {
+			button.setAttribute('aria-label', ariaLabel);
+		}
+		expect(matchesApproveLabel(button, labels)).toBe(expected);
+	});
+});
+
+describe('findPromptContainer()', () => {
+	test.each([
+		['role="dialog"', { role: 'dialog' }],
+		['role="alertdialog"', { role: 'alertdialog' }],
+		['.confirmation-dialog', { class: 'confirmation-dialog' }],
+		['data-test-id containing confirm', { 'data-test-id': 'tool-confirm-card' }],
+		['data-test-id containing approval', { 'data-test-id': 'user-approval-box' }],
+	])('matches explicit selector container: %s', (_label, attrs) => {
+		const { container, buttons } = createPromptDialog({ containerAttrs: attrs });
+		document.body.appendChild(container);
+		const approveButton = buttons[1];
+
+		expect(findPromptContainer(approveButton, CONFIG.promptContainerSelectors)).toBe(container);
+	});
+
+	test('matches mat-dialog-container tag', () => {
+		const { container, buttons } = createPromptDialog({
+			containerTag: 'mat-dialog-container',
+			containerAttrs: {},
+		});
+		document.body.appendChild(container);
+
+		expect(findPromptContainer(buttons[1], CONFIG.promptContainerSelectors)).toBe(container);
+	});
+
+	test('matches bounded ancestor with prompt text and sibling Cancel/Deny button', () => {
+		const card = document.createElement('section');
+		card.innerHTML = '<p>Execute npm test?</p><button>Deny</button><button>Approve</button>';
+		document.body.appendChild(card);
+		const approveButton = card.querySelectorAll('button')[1];
+
+		expect(findPromptContainer(approveButton, CONFIG.promptContainerSelectors)).toBe(card);
+	});
+
+	test('returns null and never returns body or html for stray Approve button', () => {
+		const strayButton = document.createElement('button');
+		strayButton.textContent = 'Approve';
+		document.body.appendChild(strayButton);
+
+		const chatMessage = document.createElement('div');
+		chatMessage.innerHTML = '<p>You can click Approve whenever you are ready.</p><button>Approve</button>';
+		document.body.appendChild(chatMessage);
+		const chatButton = chatMessage.querySelector('button');
+
+		expect(findPromptContainer(strayButton, CONFIG.promptContainerSelectors)).toBeNull();
+		expect(findPromptContainer(chatButton, CONFIG.promptContainerSelectors)).toBeNull();
+	});
+
+	test('crosses shadow DOM boundary to find enclosing dialog container', () => {
+		const dialog = document.createElement('div');
+		dialog.setAttribute('role', 'dialog');
+		const text = document.createElement('p');
+		text.textContent = 'Allow reading README.md?';
+		dialog.appendChild(text);
+
+		const host = document.createElement('div');
+		const shadow = host.attachShadow({ mode: 'open' });
+		const approveButton = document.createElement('button');
+		approveButton.textContent = 'Approve';
+		shadow.appendChild(approveButton);
+
+		dialog.appendChild(host);
+		document.body.appendChild(dialog);
+
+		expect(findPromptContainer(approveButton, CONFIG.promptContainerSelectors)).toBe(dialog);
+	});
+});
+
+describe('checkDangerPatterns()', () => {
+	test.each([
+		// Description, text, patterns, expected blocked, expected matchedPattern
+		['safe read command', 'Read file src/index.js', CONFIG.dangerPatterns, false, null],
+		['rm -rf command', 'Run command: rm -rf /tmp/build', CONFIG.dangerPatterns, true, CONFIG.dangerPatterns[0].toString()],
+		['rm -fr reversed flags', 'Run command: rm -fr ./dist', CONFIG.dangerPatterns, true, CONFIG.dangerPatterns[0].toString()],
+		['rm -irf combined flags', 'Run command: rm -irf cache', CONFIG.dangerPatterns, true, CONFIG.dangerPatterns[0].toString()],
+		['word confirm does not trigger rm regex', 'Please confirm this safe action', CONFIG.dangerPatterns, false, null],
+		['case-insensitive string match', 'Run GIT RESET --HARD HEAD~1', CONFIG.dangerPatterns, true, 'git reset --hard'],
+		['force push substring', 'Will run a Force Push to main', CONFIG.dangerPatterns, true, 'force push'],
+		['drop table substring', 'SQL: DROP TABLE users;', CONFIG.dangerPatterns, true, 'drop table'],
+		['custom regex match', 'Deploy to PROD now', [/deploy\s+to\s+prod/i], true, '/deploy\\s+to\\s+prod/i'],
+		['empty patterns never block', 'rm -rf /', [], false, null],
+	])('%s', (_label, text, patterns, blocked, matchedPattern) => {
+		expect(checkDangerPatterns(text, patterns)).toEqual({ blocked, matchedPattern });
+	});
+
+	test('resets lastIndex on global and sticky regexes across repeated calls', () => {
+		const globalRegex = /rm\s+-rf/gi;
+		const stickyRegex = /danger/y;
+
+		for (let i = 0; i < 4; i++) {
+			expect(checkDangerPatterns('rm -rf /tmp', [globalRegex])).toEqual({
+				blocked: true,
+				matchedPattern: globalRegex.toString(),
+			});
+			expect(checkDangerPatterns('danger zone', [stickyRegex])).toEqual({
+				blocked: true,
+				matchedPattern: stickyRegex.toString(),
+			});
+		}
+	});
+});
+
+describe('findApprovablePrompts()', () => {
+	test('finds safe and dangerous prompts inside dialogs and ignores stray buttons', () => {
+		const safeDialog = createPromptDialog({
+			promptText: 'Read file package.json?',
+		});
+		const dangerDialog = createPromptDialog({
+			promptText: 'Run rm -rf /important?',
+		});
+		const hiddenDialog = createPromptDialog({
+			promptText: 'Hidden prompt',
+		});
+		hiddenDialog.container.style.display = 'none';
+
+		const strayButton = document.createElement('button');
+		strayButton.textContent = 'Approve';
+
+		const plainChatDiv = document.createElement('div');
+		plainChatDiv.innerHTML = '<p>Here is a button mentioned in prose.</p><button>Approve</button>';
+
+		document.body.append(
+			safeDialog.container,
+			dangerDialog.container,
+			hiddenDialog.container,
+			strayButton,
+			plainChatDiv,
+		);
+
+		const results = findApprovablePrompts(document, CONFIG);
+
+		expect(results).toHaveLength(2);
+		expect(results[0].button).toBe(safeDialog.buttons[1]);
+		expect(results[0].container).toBe(safeDialog.container);
+		expect(results[0].danger).toEqual({ blocked: false, matchedPattern: null });
+
+		expect(results[1].button).toBe(dangerDialog.buttons[1]);
+		expect(results[1].container).toBe(dangerDialog.container);
+		expect(results[1].danger.blocked).toBe(true);
+		expect(results[1].danger.matchedPattern).toBeTruthy();
+	});
+
+	test('discovers approvable prompts nested inside open shadow DOMs', () => {
+		const host = document.createElement('div');
+		const shadow = host.attachShadow({ mode: 'open' });
+		const { container, buttons } = createPromptDialog({
+			promptText: 'Run unit tests?',
+		});
+		shadow.appendChild(container);
+		document.body.appendChild(host);
+
+		const results = findApprovablePrompts(document, CONFIG);
+
+		expect(results).toHaveLength(1);
+		expect(results[0].button).toBe(buttons[1]);
+		expect(results[0].container).toBe(container);
+	});
+});
+
+describe('collectDebugDomSnapshot()', () => {
+	test('captures dialogs and approve-like buttons in a compact diagnostic structure', () => {
+		const { container } = createPromptDialog({
+			promptText: 'Allow listing files?',
+			buttons: ['Cancel', 'Approve'],
+		});
+		document.body.appendChild(container);
+
+		const snapshot = collectDebugDomSnapshot(document);
+
+		expect(typeof snapshot.url).toBe('string');
+		expect(snapshot.timestamp).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+		expect(snapshot.dialogs).toHaveLength(1);
+		expect(snapshot.approveLikeButtons).toHaveLength(1);
+		expect(snapshot.approveLikeButtons[0].text).toContain('Approve');
+	});
+});

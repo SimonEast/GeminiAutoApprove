@@ -1,6 +1,6 @@
 # 07 - Prompt Detection, Danger-Word Guardrails & Auto-Click Controller
 
-Status: ready
+Status: ready-for-review
 Type: feature
 Review: batch
 Blocked by: 06
@@ -66,7 +66,45 @@ Blocked by: 06
 - Shadow DOM, disabled/hidden buttons, non-prompt stray buttons, danger-word denylist, `WeakSet` dedup, mid-delay cancellation, and `cleanup()` are all explicitly verified by automated tests.
 
 ## Completion checklist (do not skip)
-- [ ] TDD failing tests first at agreed seam (`testing.md`)
-- [ ] Update `## Changes made`, `## Steps to verify`, `## Code improvement opportunities`
-- [ ] Run `/verify-simon` via `invoke_subagent` and record `Subagent ID` + `PASS`
-- [ ] Set status per `Review:` tier (`auto` → `resolved`, `batch`/`gate` → `ready-for-review`) & commit
+- [x] TDD failing tests first at agreed seam (`testing.md`)
+- [x] Update `## Changes made`, `## Steps to verify`, `## Code improvement opportunities`
+- [x] Run `/verify-simon` via `invoke_subagent` and record `Subagent ID` + `PASS`
+- [x] Set status per `Review:` tier (`auto` → `resolved`, `batch`/`gate` → `ready-for-review`) & commit
+
+## Changes made [2026-12-31]
+Model: unknown
+
+**Why:** Implement pure vanilla ES module prompt detection, danger-pattern guardrails, and a cancellable auto-click controller so Ticket 08 can wire them into the Gemini content script without Chrome API coupling.
+
+**Special things to note:**
+- Both `extension/lib/matcher.js` and `extension/lib/controller.js` have zero Chrome API dependencies and run identically in Chrome and Vitest (`happy-dom`).
+- `findPromptContainer` crosses open shadow DOM boundaries via `getRootNode()?.host`, explicitly refuses `<body>`/`<html>`, and requires either a matching `containerSelectors` ancestor or a bounded ancestor (`<= 5` levels) containing both a visible sibling secondary action button (`Cancel`/`Deny`/`Reject`/`Decline`/`Dismiss`/`Abort`/`Skip`/`Block`/`Stop`/`No`) and non-button prompt text.
+- `checkDangerPatterns` resets `regex.lastIndex = 0` before and after testing stateful (`global`/`sticky`) `RegExp` entries to avoid alternating misses.
+
+**Change outline:**
+- `extension/lib/matcher.js` (new) — exports `queryAllDeep`, `isElementVisibleAndEnabled`, `matchesApproveLabel`, `findPromptContainer`, `checkDangerPatterns`, `findApprovablePrompts`, and `collectDebugDomSnapshot`.
+- `extension/lib/controller.js` (new) — exports `createAutoApproveController` with `WeakSet` dedup (`processedButtons`), `Map` timer tracking (`pendingTimers`), pre-click safety re-checks (`enabled`, `isConnected`, `isElementVisibleAndEnabled`), single-fire `onBlocked`, and `cleanup()`.
+- `extension/lib/tests/matcher.test.js` (new) — 49 Vitest `happy-dom` tests using `test.each()` matrices.
+- `extension/lib/tests/controller.test.js` (new) — 11 Vitest `happy-dom` tests using fake timers and injected timer spies.
+
+## Steps to verify
+1. Run `npm test` (with `$HOME/.local/node22/bin:$HOME/.local/bin` on `PATH`) and confirm all 4 test files (90 tests) pass.
+2. Review `extension/lib/matcher.js` and verify:
+   - `findPromptContainer` never returns `document.body` or `<html>` and rejects lone `<button>Approve</button>` elements in chat prose.
+   - `queryAllDeep` discovers buttons inside nested open `shadowRoot`s.
+   - `checkDangerPatterns` resets `lastIndex` on global/sticky regexes across repeated calls.
+   - All regexes include subpattern-by-subpattern comments.
+3. Review `extension/lib/controller.js` and verify:
+   - Toggling OFF (`setEnabled(false)`) or calling `cleanup()` immediately cancels all pending timers and prevents clicks.
+   - Repeated `scan()` calls while a dangerous prompt stays mounted call `onBlocked` only once per button instance.
+   - Buttons detached, disabled, or hidden during `clickDelayMs` are never clicked.
+
+## Verification brake
+- Pass 1 (`c_48f55361e84c6dfa`, Model: `unknown`): PASS (4 test files / 90 tests passed, 0 failed, 0 skipped; all audit axes satisfied)
+
+## Code improvement opportunities
+- In `findPromptContainer` heuristic fallback, `buttonLabelsLength` compares total text length against combined button label lengths; if Gemini renders extra icon glyphs inside non-button spans, tightening this check to strip button nodes from a cloned text pass could further reduce false positives.
+- `collectDebugDomSnapshot` currently uses its own `DEFAULT_DIALOG_SELECTORS` array matching `extension/config.js`; accepting an optional `containerSelectors` parameter in a future ticket would keep a single source of truth.
+- `controller.js` accepts `onLog` directly and leaves `config.debug` gating to the caller (Ticket 08); documenting or adding an explicit option if needed can happen during content script wiring.
+- Re-check `checkDangerPatterns(match.container.textContent, config.dangerPatterns)` inside `executeClick` right before clicking after `clickDelayMs` to guard against live-streaming dialogs that append dangerous text mid-delay (flagged by Pass 1 verifier).
+- Clean up stale JSDoc wording on `normalizeWhitespace` in `extension/lib/matcher.js` and add `config ?? {}` null-config guards in `matcher.js`/`controller.js`.
