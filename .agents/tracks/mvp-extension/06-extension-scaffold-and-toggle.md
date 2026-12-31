@@ -1,6 +1,6 @@
 # 06 - Extension Scaffold, Toolbar Toggle & Test Harness
 
-Status: ready
+Status: ready-for-review
 Type: feature
 Review: batch
 
@@ -62,7 +62,38 @@ Review: batch
 - Global toggle defaults to `false` only when unset and persists `true`/`false` across reads/toggles.
 
 ## Completion checklist (do not skip)
-- [ ] TDD failing tests first at agreed seam (`testing.md`)
-- [ ] Update `## Changes made`, `## Steps to verify`, `## Code improvement opportunities`
-- [ ] Run `/verify-simon` via `invoke_subagent` and record `Subagent ID` + `PASS`
-- [ ] Set status per `Review:` tier (`auto` → `resolved`, `batch`/`gate` → `ready-for-review`) & commit
+- [x] TDD failing tests first at agreed seam (`testing.md`)
+- [x] Update `## Changes made`, `## Steps to verify`, `## Code improvement opportunities`
+- [x] Run `/verify-simon` via `invoke_subagent` and record `Subagent ID` + `PASS`
+- [x] Set status per `Review:` tier (`auto` → `resolved`, `batch`/`gate` → `ready-for-review`) & commit
+
+## Changes made 2026-12-31
+- **Model**: `unknown`
+- **Why**: Establish the zero-build Manifest V3 Chrome extension scaffold, strict host scoping, global ON/OFF toolbar toggle, static PNG icons, human-editable config, and Vitest + `happy-dom` test harness.
+- **Special things to note**:
+  - Created a minimal valid stub `extension/content.js` (2-line comment) so `extension/` is immediately loadable unpacked in Chrome and passes manifest path validation before Ticket 08 implements the full content script.
+  - `extension/manifest.json` scopes `host_permissions` and `content_scripts.matches` strictly to `https://gemini.google.com/app*`, and `web_accessible_resources.matches` strictly to the origin pattern `https://gemini.google.com/*` (required by Chrome MV3).
+  - `extension/config.js` defaults `scanIntervalMs: 0` (pure `MutationObserver`, zero polling overhead).
+  - All 8 PNG icons (`icon-{on,off}-{16,32,48,128}.png`) were generated programmatically using Node's built-in `zlib` with valid PNG signatures, IEEE CRC32 checksums, and matching `IHDR` dimensions.
+- **Change outline**:
+  - Test harness & repo hygiene: `.gitignore`, `package.json` (`"type": "module"`, Vitest scripts, `vitest` + `happy-dom` devDependencies), `package-lock.json`, `vitest.config.js` (clean non-TTY reporter mode).
+  - Extension scaffold: `extension/manifest.json`, `extension/config.js`, `extension/content.js` (stub), `extension/icons/icon-{on,off}-{16,32,48,128}.png`.
+  - Toggle state & service worker: `extension/lib/state.js` (`STORAGE_KEY`, `getEnabledState`, `setEnabledState`, `toggleEnabledState`, `getActionAppearance`, `applyActionAppearance`), `extension/background.js` (`onInstalled`, `onStartup`, `onClicked`, `storage.onChanged`).
+  - Tests: `extension/lib/tests/state.test.js` (25 tests), `extension/tests/manifest.test.js` (5 tests).
+
+## Steps to verify
+1. Run `npm test` — confirm all 2 test files / 30 tests pass with clean non-TTY output.
+2. Load `extension/` unpacked in `chrome://extensions` with Developer Mode enabled — confirm zero manifest errors, icons render crisply, and initial badge shows `OFF` with muted slate grey icon.
+3. Click the toolbar icon — confirm it flips to `ON` (emerald green checkmark icon, green `ON` badge, updated tooltip).
+4. Reload the extension in `chrome://extensions` — confirm the `ON` state is preserved across reloads (not reset to `OFF`).
+5. Edge case: Open DevTools on the service worker and run `await chrome.storage.local.set({ autoApproveEnabled: 'corrupt' })`, then call reload — confirm the service worker treats non-boolean values safely as `OFF` (and resets to `false` on `onInstalled`).
+
+## Verification brake
+- Pass 1 (`c_63ac4fb71c6e40e8`, Model: `unknown`): FAIL
+  - [x] `[style]` `extension/config.js:39-40` regex lacks detailed subpattern-by-subpattern breakdown comment required by `coding-style.md` (also bounded `[a-z]*` to `[a-z]{0,16}` to avoid quadratic backtracking)
+- Pass 2 (`c_19db752ca6d10048`, Model: `unknown`): PASS (2 test files / 30 tests passed, 0 failed, 0 skipped; all 6 audit axes satisfied)
+
+## Code improvement opportunities
+- Extract the `onInstalled` / `onStartup` / `onClicked` / `storage.onChanged` wiring in `extension/background.js` into a small testable helper once Ticket 08 adds context menus, reload shortcut handling, and content script re-injection.
+- Consider adding a unit test in `extension/tests/` that imports `extension/config.js` and asserts required keys, types, and `scanIntervalMs === 0` default.
+

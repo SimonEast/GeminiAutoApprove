@@ -1,9 +1,12 @@
 {
   "name": "geminiautoapprove",
   "version": "1.0.0",
+  "type": "module",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "vitest run --no-color",
+    "test:interactive": "vitest run",
+    "test:watch": "vitest",
     "list-issues": "list-issues"
   },
   "repository": {
@@ -17,5 +20,9 @@
     "url": "https://github.com/SimonEast/GeminiAutoApprove/issues"
   },
   "homepage": "https://github.com/SimonEast/GeminiAutoApprove#readme",
-  "description": ""
+  "description": "",
+  "devDependencies": {
+    "happy-dom": "^21.0.4",
+    "vitest": "^5.1.2"
+  }
 }
