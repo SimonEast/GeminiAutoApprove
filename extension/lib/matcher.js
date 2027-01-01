@@ -1,3 +1,5 @@
+import { CONFIG } from '../config.js';
+
 // =============================================================================
 // Constants & Compiled Patterns
 // =============================================================================
@@ -45,19 +47,6 @@ const APPROVE_LIKE_LABEL_REGEX = /\b(?:approve|allow|confirm|accept|run|proceed)
 
 /** Selector used to locate candidate clickable buttons across light and shadow DOMs. */
 const BUTTON_CANDIDATE_SELECTOR = 'button, [role="button"]';
-
-/** Fallback dialog selectors used when building a debug DOM snapshot. */
-const DEFAULT_DIALOG_SELECTORS = [
-	// Match the outer Gemini custom element once (omit `.remy-confirmation-card-v2`
-	// to avoid duplicating the inner `<gem-banner>` in debug snapshots).
-	'remy-confirmation-card-v2',
-	'[role="dialog"]',
-	'[role="alertdialog"]',
-	'mat-dialog-container',
-	'.confirmation-dialog',
-	'[data-test-id*="confirm" i]',
-	'[data-test-id*="approval" i]',
-];
 
 /**
  * Maximum number of ancestor steps to climb during heuristic sibling-button
@@ -493,22 +482,26 @@ export function findApprovablePrompts(root, config = {}) {
  * collectDebugDomSnapshot(document) → { url, timestamp, dialogs: [...], approveLikeButtons: [...] }
  *
  * @param {Document | DocumentFragment | ShadowRoot | Element} root - Root node to inspect
+ * @param {string[]} [containerSelectors=CONFIG.promptContainerSelectors] - CSS selectors for prompt containers
  * @returns {{ url: string, timestamp: string, dialogs: Array<object>, approveLikeButtons: Array<object> }}
  */
-export function collectDebugDomSnapshot(root) {
+export function collectDebugDomSnapshot(root, containerSelectors = CONFIG.promptContainerSelectors) {
 	const url =
 		root?.location?.href ||
 		root?.ownerDocument?.location?.href ||
 		globalThis.location?.href ||
 		'';
 
-	const dialogSelector = DEFAULT_DIALOG_SELECTORS.join(', ');
-	const dialogs = queryAllDeep(root, dialogSelector).map((el) => ({
-		tag: el.tagName?.toLowerCase() || '',
-		role: el.getAttribute?.('role') || null,
-		testId: el.getAttribute?.('data-test-id') || null,
-		textSnippet: normalizeWhitespace(el.textContent).slice(0, MAX_SNAPSHOT_TEXT_LENGTH),
-	}));
+	const selectors = Array.isArray(containerSelectors) ? containerSelectors : [];
+	const dialogSelector = selectors.join(', ');
+	const dialogs = dialogSelector
+		? queryAllDeep(root, dialogSelector).map((el) => ({
+				tag: el.tagName?.toLowerCase() || '',
+				role: el.getAttribute?.('role') || null,
+				testId: el.getAttribute?.('data-test-id') || null,
+				textSnippet: normalizeWhitespace(el.textContent).slice(0, MAX_SNAPSHOT_TEXT_LENGTH),
+			}))
+		: [];
 
 	const approveLikeButtons = queryAllDeep(root, BUTTON_CANDIDATE_SELECTOR)
 		.map((el) => ({

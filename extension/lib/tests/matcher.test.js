@@ -529,4 +529,36 @@ describe('collectDebugDomSnapshot()', () => {
 		expect(snapshot.dialogs[0].textSnippet).toContain('Run Command');
 		expect(snapshot.approveLikeButtons.some((btn) => btn.text === 'Allow')).toBe(true);
 	});
+
+	test('uses custom containerSelectors when provided instead of CONFIG.promptContainerSelectors', () => {
+		const { container: defaultDialog } = createPromptDialog({
+			promptText: 'Default role dialog',
+		});
+		const customDialog = document.createElement('section');
+		customDialog.className = 'custom-prompt-box';
+		customDialog.textContent = 'Custom prompt container';
+		document.body.append(defaultDialog, customDialog);
+
+		const snapshot = collectDebugDomSnapshot(document, ['.custom-prompt-box']);
+
+		expect(snapshot.dialogs).toHaveLength(1);
+		expect(snapshot.dialogs[0].tag).toBe('section');
+		expect(snapshot.dialogs[0].textSnippet).toContain('Custom prompt container');
+	});
+
+	test.each([
+		['null', null],
+		['empty array', []],
+	])('returns empty dialogs without throwing when containerSelectors is %s', (_label, selectors) => {
+		const { container } = createPromptDialog({
+			promptText: 'Allow listing files?',
+		});
+		document.body.appendChild(container);
+
+		const snapshot = collectDebugDomSnapshot(document, selectors);
+
+		expect(snapshot.dialogs).toEqual([]);
+		expect(snapshot.approveLikeButtons).toHaveLength(1);
+	});
 });
+

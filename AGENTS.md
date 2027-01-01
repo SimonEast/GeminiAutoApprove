@@ -27,7 +27,7 @@ Additional agent skills are located in the parent folder at `../.agents/skills` 
   - `content.js` — Content script entry point injected on `https://gemini.google.com/app*`
   - `icons/` — Toolbar icons for ON and OFF states (`16`, `32`, `48`, `128` px)
   - `lib/` — Core testable modules (`background-logic.js`, `content-runtime.js`, `controller.js`, `matcher.js`, `state.js`) and unit tests (`lib/tests/`)
-  - `tests/` — Integration tests (`content-lifecycle.test.js`, `manifest.test.js`)
+  - `tests/` — Integration & config contract tests (`config.test.js`, `content-lifecycle.test.js`, `manifest.test.js`)
 - `.agents/overseer/` — Overseer north-star goals, rolling state, and friction backlog
 - `.agents/tracks/` — Local issue tracker and Wayfinder 2 tracks (`mvp-extension/`, `general/`)
 - `package.json` — Node scripts (`test`, `test:interactive`, `test:watch`, `list-issues`)

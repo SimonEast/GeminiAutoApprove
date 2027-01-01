@@ -1,6 +1,6 @@
 # 12 - Deduplicate Shared Constants (`promptContainerSelectors` & `STORAGE_KEY`)
 
-Status: ready
+Status: resolved
 Type: task
 Review: auto
 
@@ -54,7 +54,33 @@ Review: auto
 - `npm test` passes with 0 failures and 0 skipped.
 
 ## Completion checklist (do not skip)
-- [ ] TDD failing tests first at agreed seam (`testing.md`)
-- [ ] Update `## Changes made`, `## Steps to verify`, `## Code improvement opportunities`
-- [ ] Run `/verify-simon` via `invoke_subagent` and record `Subagent ID` + `PASS`
-- [ ] Set status per `Review:` tier (`auto` → `resolved`, `batch`/`gate` → `ready-for-review`) & commit
+- [x] TDD failing tests first at agreed seam (`testing.md`)
+- [x] Update `## Changes made`, `## Steps to verify`, `## Code improvement opportunities`
+- [x] Run `/verify-simon` via `invoke_subagent` and record `Subagent ID` + `PASS`
+- [x] Set status per `Review:` tier (`auto` → `resolved`, `batch`/`gate` → `ready-for-review`) & commit
+
+## Changes made [2027-01-01]
+- **Model**: unknown
+- **Why**: Eliminate duplicated `DEFAULT_DIALOG_SELECTORS` and `STORAGE_KEY` literals so selector and storage-key updates flow from single sources of truth (`extension/config.js` and `extension/lib/state.js`) without drifting out of sync.
+- **Special things to note**:
+  - `extension/manifest.json` already exposes `["config.js", "lib/*.js"]` under `web_accessible_resources`, so the new relative ES module imports (`../config.js` from `lib/matcher.js` and `./state.js` from `lib/content-runtime.js`) resolve in Chrome MV3 without manifest edits.
+  - `collectDebugDomSnapshot` guards against non-array and empty `containerSelectors` values so callers passing `null` or `[]` receive `dialogs: []` without throwing or querying an empty selector string.
+- **Change outline**:
+  - `extension/lib/matcher.js`: imported `CONFIG` from `../config.js`, removed `DEFAULT_DIALOG_SELECTORS`, and updated `collectDebugDomSnapshot(root, containerSelectors = CONFIG.promptContainerSelectors)` with non-array/empty-array handling.
+  - `extension/lib/content-runtime.js`: imported `STORAGE_KEY` from `./state.js` and removed the duplicated local `STORAGE_KEY` declaration.
+  - `extension/tests/config.test.js`: added contract assertions for `CONFIG` keys/types/defaults and deduplication parity checks across `matcher.js` and `content-runtime.js`.
+  - `extension/lib/tests/matcher.test.js`: added tests covering custom `containerSelectors` overrides plus `null` and `[]` inputs in `collectDebugDomSnapshot`.
+
+## Steps to verify
+1. Run `npm test` (with `$HOME/.local/node22/bin:$HOME/.local/bin` on `PATH`) and confirm all 7 test files / 122 tests pass.
+2. Run `rg -n "DEFAULT_DIALOG_SELECTORS|autoApproveEnabled" extension/` and confirm `STORAGE_KEY` is defined only in `extension/lib/state.js` and `DEFAULT_DIALOG_SELECTORS` no longer exists in `extension/lib/matcher.js`.
+3. Optional Chrome smoke check: reload the unpacked extension on `https://gemini.google.com/app`, trigger the debug DOM dump context menu action, and confirm `dialogs` captures `remy-confirmation-card-v2` once and the ON/OFF toggle continues persisting via `autoApproveEnabled`.
+
+## Verification brake
+- **2027-01-01 — Pass 1 (`PASS`)**: Fresh `/verify-simon` subagent (`Subagent ID: c_b66dbc085fc13b9a`, `Model: unknown`) verified `git diff 8a1a9f1` + `extension/tests/config.test.js`, confirmed single sources of truth for `STORAGE_KEY` and `promptContainerSelectors`, MV3 `web_accessible_resources` resolution, and full test pass (`npx vitest run --no-color`: 7/7 test files, 122/122 tests, 0 failed, 0 skipped).
+
+## Code improvement opportunities
+- In `extension/lib/content-runtime.js`, `onRuntimeMessage` calls `matcher.collectDebugDomSnapshot(targetDocument)` without forwarding `config.promptContainerSelectors`; passing `config.promptContainerSelectors` explicitly would let runtime-injected mock configs override snapshot selectors too.
+- `extension/lib/matcher.js` and `extension/lib/content-runtime.js` could be checked with a small lint/static check for duplicate config constants if more modules are added later.
+- In `collectDebugDomSnapshot`, filtering `containerSelectors` with `.filter((s) => typeof s === 'string' && s.trim())` would guard against callers passing an array of empty/whitespace strings (e.g., `['', '']`).
+

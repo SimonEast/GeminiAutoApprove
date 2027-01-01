@@ -1,9 +1,8 @@
+import { STORAGE_KEY } from './state.js';
+
 // =============================================================================
 // Constants & Compiled Patterns
 // =============================================================================
-
-/** Storage key shared with `extension/lib/state.js` for the global ON/OFF flag. */
-const STORAGE_KEY = 'autoApproveEnabled';
 
 /** Global cleanup hook name placed on `window` for idempotent re-injection. */
 const CLEANUP_KEY = '__geminiAutoApproveCleanup';
