@@ -412,6 +412,93 @@ describe('findApprovablePrompts()', () => {
 	});
 });
 
+/**
+ * Helper matching Simon's captured live Gemini `remy-confirmation-card-v2`
+ * outerHTML structure.
+ */
+function createRemyConfirmationCard({
+	heading = 'Run Command',
+	description = 'Gemini wants to run a shell command in your workspace.',
+	command = 'GIT_TERMINAL_PROMPT=0 git push',
+} = {}) {
+	const card = document.createElement('remy-confirmation-card-v2');
+	card.className = 'collapsible draft-approval ng-star-inserted';
+
+	const banner = document.createElement('gem-banner');
+	banner.className = 'remy-confirmation-card-v2';
+
+	const title = document.createElement('h3');
+	title.textContent = ` ${heading} `;
+
+	const detailBody = document.createElement('div');
+	detailBody.className = 'detail-body';
+
+	const paragraph = document.createElement('p');
+	paragraph.textContent = description;
+
+	const pre = document.createElement('pre');
+	const code = document.createElement('code');
+	code.textContent = command;
+	pre.appendChild(code);
+	detailBody.append(paragraph, pre);
+
+	const denyWrapper = document.createElement('gem-button');
+	denyWrapper.className = 'secondary-button';
+	const denyButton = document.createElement('button');
+	denyButton.textContent = " Don't allow ";
+	denyWrapper.appendChild(denyButton);
+
+	const allowWrapper = document.createElement('gem-button');
+	allowWrapper.className = 'primary-button';
+	const allowButton = document.createElement('button');
+	allowButton.textContent = ' Allow ';
+	allowWrapper.appendChild(allowButton);
+
+	banner.append(title, detailBody, denyWrapper, allowWrapper);
+	card.appendChild(banner);
+
+	return { card, banner, denyButton, allowButton };
+}
+
+describe('remy-confirmation-card-v2 live Gemini fixture', () => {
+	test('matches outer remy-confirmation-card-v2 element for safe Run Command', () => {
+		const { card, allowButton } = createRemyConfirmationCard({
+			command: 'GIT_TERMINAL_PROMPT=0 git push',
+		});
+		document.body.appendChild(card);
+
+		const results = findApprovablePrompts(document, CONFIG);
+
+		expect(results).toHaveLength(1);
+		expect(results[0].button).toBe(allowButton);
+		expect(results[0].container).toBe(card);
+		expect(results[0].container.tagName).toBe('REMY-CONFIRMATION-CARD-V2');
+		expect(results[0].promptText).toContain('Run Command');
+		expect(results[0].promptText).toContain('git push');
+		expect(results[0].danger).toEqual({ blocked: false, matchedPattern: null });
+	});
+
+	test.each([
+		['git push --force', '--force'],
+		['rm -rf /tmp/build', CONFIG.dangerPatterns[0].toString()],
+	])('blocks dangerous command %j inside remy-confirmation-card-v2', (command, expectedPattern) => {
+		const { card, allowButton } = createRemyConfirmationCard({ command });
+		document.body.appendChild(card);
+
+		const results = findApprovablePrompts(document, CONFIG);
+
+		expect(results).toHaveLength(1);
+		expect(results[0].button).toBe(allowButton);
+		expect(results[0].container).toBe(card);
+		expect(results[0].container.tagName).toBe('REMY-CONFIRMATION-CARD-V2');
+		expect(results[0].promptText).toContain('Run Command');
+		expect(results[0].danger).toEqual({
+			blocked: true,
+			matchedPattern: expectedPattern,
+		});
+	});
+});
+
 describe('collectDebugDomSnapshot()', () => {
 	test('captures dialogs and approve-like buttons in a compact diagnostic structure', () => {
 		const { container } = createPromptDialog({
@@ -427,5 +514,19 @@ describe('collectDebugDomSnapshot()', () => {
 		expect(snapshot.dialogs).toHaveLength(1);
 		expect(snapshot.approveLikeButtons).toHaveLength(1);
 		expect(snapshot.approveLikeButtons[0].text).toContain('Approve');
+	});
+
+	test('captures remy-confirmation-card-v2 once in dialogs without duplicating inner gem-banner', () => {
+		const { card } = createRemyConfirmationCard({
+			command: 'GIT_TERMINAL_PROMPT=0 git push',
+		});
+		document.body.appendChild(card);
+
+		const snapshot = collectDebugDomSnapshot(document);
+
+		expect(snapshot.dialogs).toHaveLength(1);
+		expect(snapshot.dialogs[0].tag).toBe('remy-confirmation-card-v2');
+		expect(snapshot.dialogs[0].textSnippet).toContain('Run Command');
+		expect(snapshot.approveLikeButtons.some((btn) => btn.text === 'Allow')).toBe(true);
 	});
 });

@@ -48,6 +48,9 @@ const BUTTON_CANDIDATE_SELECTOR = 'button, [role="button"]';
 
 /** Fallback dialog selectors used when building a debug DOM snapshot. */
 const DEFAULT_DIALOG_SELECTORS = [
+	// Match the outer Gemini custom element once (omit `.remy-confirmation-card-v2`
+	// to avoid duplicating the inner `<gem-banner>` in debug snapshots).
+	'remy-confirmation-card-v2',
 	'[role="dialog"]',
 	'[role="alertdialog"]',
 	'mat-dialog-container',

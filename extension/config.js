@@ -67,6 +67,9 @@ export const CONFIG = {
 	 * Checked in order; refine these if Gemini changes its DOM structure.
 	 */
 	promptContainerSelectors: [
+		// Match the outer Gemini custom element directly (omit `.remy-confirmation-card-v2`
+		// so ancestor walking does not stop early on the inner `<gem-banner>` wrapper).
+		'remy-confirmation-card-v2',
 		'[role="dialog"]',
 		'[role="alertdialog"]',
 		'mat-dialog-container',
