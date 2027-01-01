@@ -209,6 +209,24 @@ describe('findPromptContainer()', () => {
 		expect(findPromptContainer(approveButton, CONFIG.promptContainerSelectors)).toBe(card);
 	});
 
+	test.each([
+		["Don't allow (straight apostrophe)", "Don't allow"],
+		["Don’t allow (curly apostrophe)", "Don’t allow"],
+		['Do not allow', 'Do not allow'],
+	])('matches bounded ancestor without role="dialog" for Allow + %s', (_label, secondaryLabel) => {
+		const card = document.createElement('div');
+		const text = document.createElement('p');
+		text.textContent = 'Allow Gemini to run git status?';
+		const denyButton = document.createElement('button');
+		denyButton.textContent = secondaryLabel;
+		const allowButton = document.createElement('button');
+		allowButton.textContent = 'Allow';
+		card.append(text, denyButton, allowButton);
+		document.body.appendChild(card);
+
+		expect(findPromptContainer(allowButton, CONFIG.promptContainerSelectors)).toBe(card);
+	});
+
 	test('returns null and never returns body or html for stray Approve button', () => {
 		const strayButton = document.createElement('button');
 		strayButton.textContent = 'Approve';
@@ -331,6 +349,66 @@ describe('findApprovablePrompts()', () => {
 		expect(results).toHaveLength(1);
 		expect(results[0].button).toBe(buttons[1]);
 		expect(results[0].container).toBe(container);
+	});
+
+	test('matches only the active visible Allow button in a live Gemini-like multi-card DOM', () => {
+		// Two older resolved confirmation cards kept in the DOM as disabled and hidden
+		const makeCard = (promptText, secondaryLabel, { disabled = false, hidden = false } = {}) => {
+			const card = document.createElement('div');
+			if (hidden) {
+				card.style.display = 'none';
+			}
+			const text = document.createElement('p');
+			text.textContent = promptText;
+			const denyBtn = document.createElement('button');
+			denyBtn.textContent = secondaryLabel;
+			denyBtn.disabled = disabled;
+			const allowBtn = document.createElement('button');
+			allowBtn.textContent = 'Allow';
+			allowBtn.disabled = disabled;
+			card.append(text, denyBtn, allowBtn);
+			return { card, allowBtn };
+		};
+
+		const oldCard1 = makeCard('Previous action 1?', "Don't allow", { disabled: true, hidden: true });
+		const oldCard2 = makeCard('Previous action 2?', 'Don’t allow', { disabled: true, hidden: true });
+		const activeCard = makeCard('Allow Gemini to read README.md?', "Don't allow");
+
+		// Unrelated hidden Confirm button
+		const unrelatedConfirm = document.createElement('button');
+		unrelatedConfirm.textContent = 'Confirm';
+		unrelatedConfirm.style.display = 'none';
+
+		// Stray lone Allow button in chat prose (must not match)
+		const strayChat = document.createElement('div');
+		strayChat.innerHTML = '<p>Click Allow below only inside a real prompt.</p><button>Allow</button>';
+
+		document.body.append(
+			oldCard1.card,
+			oldCard2.card,
+			activeCard.card,
+			unrelatedConfirm,
+			strayChat,
+		);
+
+		const results = findApprovablePrompts(document, CONFIG);
+
+		expect(results).toHaveLength(1);
+		expect(results[0].button).toBe(activeCard.allowBtn);
+		expect(results[0].container).toBe(activeCard.card);
+		expect(results[0].danger).toEqual({ blocked: false, matchedPattern: null });
+	});
+
+	test('rejects a lone Allow button without a confirmation container or sibling refusal button', () => {
+		const loneButton = document.createElement('button');
+		loneButton.textContent = 'Allow';
+
+		const proseWrapper = document.createElement('div');
+		proseWrapper.innerHTML = '<p>You can click Allow in settings.</p><button>Allow</button>';
+
+		document.body.append(loneButton, proseWrapper);
+
+		expect(findApprovablePrompts(document, CONFIG)).toEqual([]);
 	});
 });
 

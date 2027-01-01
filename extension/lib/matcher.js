@@ -16,14 +16,18 @@ const WHITESPACE_RUN_REGEX = /\s+/g;
  * when a confirmation prompt lacks an explicit dialog selector.
  *
  * Subpattern breakdown:
- * - `^`     : start of normalized (trimmed, lowercase) button label
- * - `(?:`   : non-capturing alternation group of common secondary action verbs
- * - `cancel|deny|reject|decline|dismiss|abort|skip|block|stop|no` : exact refusal/cancel labels
- * - `)`     : close alternation group
- * - `$`     : end of string so longer unrelated words (e.g. "normal", "notify") do not match
- * - `i`     : case-insensitive match
+ * - `^`           : start of normalized (trimmed, lowercase) button label
+ * - `(?:`         : non-capturing alternation group of common secondary action labels
+ * - `cancel|deny|reject|decline|dismiss|abort|skip|block|stop|no` : exact single-word refusal/cancel labels
+ * - `|`           : alternation separating single-word labels from multi-word refusal phrases
+ * - `don['’]t allow` : matches Gemini's "Don't allow" button with straight (U+0027) or curly (U+2019) apostrophe
+ * - `|`           : alternation for the uncontracted phrasing
+ * - `do not allow` : matches the uncontracted "Do not allow" refusal label
+ * - `)`           : close alternation group
+ * - `$`           : end of string so longer unrelated words (e.g. "normal", "notify") do not match
+ * - `i`           : case-insensitive match
  */
-const SECONDARY_ACTION_LABEL_REGEX = /^(?:cancel|deny|reject|decline|dismiss|abort|skip|block|stop|no)$/i;
+const SECONDARY_ACTION_LABEL_REGEX = /^(?:cancel|deny|reject|decline|dismiss|abort|skip|block|stop|no|don['’]t allow|do not allow)$/i;
 
 /**
  * Matches button labels that resemble approval/confirmation actions when

@@ -1,6 +1,6 @@
 # 10 - Match Live Gemini "Allow" / "Don't allow" Confirmation Prompts
 
-Status: ready
+Status: resolved
 Type: bug
 Review: auto
 Blocked by: 08
@@ -50,8 +50,37 @@ Running `"Debug: Dump Gemini prompt DOM"` on a live `https://gemini.google.com/a
 - Live-snapshot regression test matches only the active visible `"Allow"` button paired with `"Don't allow"`.
 - `lint-docs README.md` reports 0 warnings.
 
+## Changes made 2027-01-01
+- **Model**: `unknown` (exact model name not stated in system instructions)
+- **Why**: Live Gemini confirmation prompts label the approve/deny buttons `"Allow"` and `"Don't allow"` without `role="dialog"`, so neither `CONFIG.approveLabels` nor `SECONDARY_ACTION_LABEL_REGEX` matched them.
+- **Special things to note**:
+  - `SECONDARY_ACTION_LABEL_REGEX` accepts both straight (`'`, U+0027) and curly (`’`, U+2019) apostrophes in `don['’]t allow` as well as the uncontracted `do not allow` phrase.
+  - Because `findPromptContainer` still requires an explicit dialog selector or a visible enabled sibling secondary-action button plus surrounding prompt text, lone `"Allow"` buttons in prose remain rejected.
+  - Disabled/hidden historical Gemini cards remain ignored via `isElementVisibleAndEnabled`.
+- **Change outline**:
+  - `extension/config.js`: updated `CONFIG.approveLabels` default from `['Approve']` to `['Approve', 'Allow']`.
+  - `extension/lib/matcher.js`: extended `SECONDARY_ACTION_LABEL_REGEX` to match `don['’]t allow` and `do not allow` with full subpattern-by-subpattern comments per `coding-style.md`.
+  - `extension/lib/tests/matcher.test.js`: added TDD `test.each` coverage for `Allow` + `Don't allow` / `Don’t allow` / `Do not allow`, a live-snapshot multi-card regression test, and a lone `Allow` button negative test.
+  - `README.md`: updated the `approveLabels` default row in the configuration table to `['Approve', 'Allow']`.
+
+## Steps to verify
+1. Run `npm test` and confirm all 6 test files (113 tests) pass with 0 failures and 0 skipped.
+2. Run `lint-docs README.md` and confirm 0 warnings/errors.
+3. Reload the unpacked extension (`Alt+Shift+R` or `chrome://extensions`) with **Gemini Auto Approve** toggled **ON**.
+4. Open a Gemini conversation that triggers a safe tool-permission prompt showing `"Allow"` and `"Don't allow"` buttons (no `role="dialog"`):
+   - Happy path: the active visible card gets a green outline and clicks `"Allow"` after `clickDelayMs` (500 ms).
+   - Edge case (historical cards): previously resolved cards still mounted as disabled/hidden are ignored.
+   - Edge case (no false positives): a stray `"Allow"` button in chat prose without a sibling refusal button is not clicked.
+   - Safety path: a confirmation prompt whose text matches `dangerPatterns` (e.g., `rm -rf`) is outlined in red with the warning banner and notification instead of being clicked.
+
+## Verification brake
+- Pass 1 (`c_1528c08317c34d1b`, Model: `unknown`): PASS (6 test files / 113 tests passed, 0 failed, 0 skipped; `lint-docs README.md` = 0 warnings)
+
+## Code improvement opportunities
+- Consider adding a brief note in `README.md` or `extension/config.js` JSDoc mentioning that heuristic container matching accepts `"Don't allow"` / `"Do not allow"` alongside `"Cancel"` / `"Deny"` if Gemini introduces more localized phrasing later.
+
 ## Completion checklist (do not skip)
-- [ ] TDD failing tests first at agreed seam (`testing.md`)
-- [ ] Update `## Changes made`, `## Steps to verify`, `## Code improvement opportunities`
-- [ ] Run `/verify-simon` via `invoke_subagent` and record `Subagent ID` + `PASS`
-- [ ] Set status per `Review:` tier (`auto` → `resolved`, `batch`/`gate` → `ready-for-review`) & commit
+- [x] TDD failing tests first at agreed seam (`testing.md`)
+- [x] Update `## Changes made`, `## Steps to verify`, `## Code improvement opportunities`
+- [x] Run `/verify-simon` via `invoke_subagent` and record `Subagent ID` + `PASS`
+- [x] Set status per `Review:` tier (`auto` → `resolved`, `batch`/`gate` → `ready-for-review`) & commit

@@ -29,7 +29,7 @@ export const CONFIG = {
 	/**
 	 * Button labels eligible for auto-approval (case-insensitive trimmed match).
 	 */
-	approveLabels: ['Approve'],
+	approveLabels: ['Approve', 'Allow'],
 
 	/**
 	 * Substrings or regular expressions that mark a prompt as dangerous.

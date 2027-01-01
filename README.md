@@ -34,7 +34,7 @@ Edit `extension/config.js` directly (no build or bundling step is required):
 | --- | --- | --- |
 | `clickDelayMs` | `500` | Delay (ms) between detecting a safe prompt and clicking its Approve button. |
 | `scanIntervalMs` | `0` | Fallback polling interval (ms). Keep at `0` for pure `MutationObserver` mode; set a positive value (for example `1000`) only if Gemini updates bypass observers. |
-| `approveLabels` | `['Approve']` | Button labels eligible for auto-approval (case-insensitive trimmed match). |
+| `approveLabels` | `['Approve', 'Allow']` | Button labels eligible for auto-approval (case-insensitive trimmed match). |
 | `dangerPatterns` | Regex & string list | Substrings or `RegExp` patterns that block auto-approval (includes recursive `rm -rf`/`rm -fr`, `'force push'`, `'--force'`, `'git reset --hard'`, `'drop table'`, `'sudo rm'`, `'format '`, `'wipe'`, `'delete'`). |
 | `promptContainerSelectors` | 6 selectors | CSS selectors checked sequentially to locate confirmation prompt containers (`[role="dialog"]`, `[role="alertdialog"]`, `mat-dialog-container`, `.confirmation-dialog`, `[data-test-id*="confirm" i]`, `[data-test-id*="approval" i]`). |
 | `debug` | `false` | Set to `true` to enable verbose `[GeminiAutoApprove]` console logging. |
