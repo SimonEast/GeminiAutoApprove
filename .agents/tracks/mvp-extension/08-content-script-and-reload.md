@@ -1,6 +1,6 @@
 # 08 - Content Script Integration, Seamless Reload & Debug DOM Helper
 
-Status: ready-for-review
+Status: resolved
 Type: feature
 Review: batch
 Blocked by: 06, 07

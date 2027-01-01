@@ -1,6 +1,6 @@
 # 07 - Prompt Detection, Danger-Word Guardrails & Auto-Click Controller
 
-Status: ready-for-review
+Status: resolved
 Type: feature
 Review: batch
 Blocked by: 06

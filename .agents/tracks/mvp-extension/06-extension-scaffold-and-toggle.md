@@ -1,6 +1,6 @@
 # 06 - Extension Scaffold, Toolbar Toggle & Test Harness
 
-Status: ready-for-review
+Status: resolved
 Type: feature
 Review: batch
 
